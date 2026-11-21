@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.env
+.DS_Store
+.idea/
+.vscode/
+
+# The Bruno collection folders (chat-api/, github-api/) are deliberately absent
+# from this list. The collection gets committed along with the code. That is the
+# entire point of the lab.

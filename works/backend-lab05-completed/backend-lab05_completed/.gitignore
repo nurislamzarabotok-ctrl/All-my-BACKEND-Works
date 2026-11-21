@@ -1,0 +1,14 @@
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.DS_Store
+.idea/
+.vscode/
+
+# secrets and machine settings
+.env
+
+# data, not code
+tasks.json
+*.tmp

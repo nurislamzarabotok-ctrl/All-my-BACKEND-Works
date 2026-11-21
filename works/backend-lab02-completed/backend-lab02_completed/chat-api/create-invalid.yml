@@ -1,0 +1,14 @@
+info:
+  name: create-invalid
+  type: http
+  seq: 8
+
+http:
+  method: POST
+  url: "{{baseUrl}}/messages"
+  body:
+    type: json
+    data: |-
+      {
+        "author": "Danil"
+      }

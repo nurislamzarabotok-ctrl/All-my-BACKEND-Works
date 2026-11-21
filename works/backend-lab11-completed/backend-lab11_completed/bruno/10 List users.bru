@@ -1,0 +1,17 @@
+meta {
+  name: 10 List users
+  type: http
+  seq: 10
+}
+
+get {
+  url: {{baseUrl}}/users
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+  res.body.length: eq 2
+  res.body[1].name: eq Timur
+}

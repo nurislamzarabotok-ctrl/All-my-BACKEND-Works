@@ -1,0 +1,14 @@
+info:
+  name: httpbin-post
+  type: http
+  seq: 9
+
+http:
+  method: POST
+  url: https://httpbin.org/post
+  body:
+    type: json
+    data: |-
+      {
+        "message": "hello httpbin"
+      }

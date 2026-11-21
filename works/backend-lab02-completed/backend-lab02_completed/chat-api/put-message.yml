@@ -1,0 +1,15 @@
+info:
+  name: put-message
+  type: http
+  seq: 4
+
+http:
+  method: PUT
+  url: "{{baseUrl}}/messages/{{messageId}}"
+  body:
+    type: json
+    data: |-
+      {
+        "author": "Danil",
+        "text": "rewritten in full"
+      }

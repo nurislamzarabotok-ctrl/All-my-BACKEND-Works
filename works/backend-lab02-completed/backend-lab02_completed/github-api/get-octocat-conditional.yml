@@ -1,0 +1,11 @@
+info:
+  name: get-octocat-conditional
+  type: http
+  seq: 2
+
+http:
+  method: GET
+  url: "{{baseUrl}}/users/octocat"
+  headers:
+    - name: If-None-Match
+      value: W/"d7589dad7a2b578196557121197d19f9"

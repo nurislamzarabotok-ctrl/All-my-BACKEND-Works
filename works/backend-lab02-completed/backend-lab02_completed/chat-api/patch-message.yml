@@ -1,0 +1,14 @@
+info:
+  name: patch-message
+  type: http
+  seq: 5
+
+http:
+  method: PATCH
+  url: "{{baseUrl}}/messages/{{messageId}}"
+  body:
+    type: json
+    data: |-
+      {
+        "text": "text only"
+      }

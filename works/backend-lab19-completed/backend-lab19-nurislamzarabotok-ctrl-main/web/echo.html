@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Echo</title>
+<style>
+  body { font-family: Arial, sans-serif; margin: 2rem; max-width: 40rem; }
+  #log { background: #f2f2f2; padding: 1rem; min-height: 10rem; white-space: pre-wrap; font-family: monospace; }
+  .me { color: #1a5fb4; } .server { color: #26a269; } .sys { color: #888; }
+</style>
+</head>
+<body>
+<h1>Echo over a WebSocket</h1>
+<p>One connection stays open. Type, press Enter. Type <code>bye</code> to close it.</p>
+<input id="text" size="40" autofocus> <button id="send">Send</button>
+<div id="log"></div>
+<script>
+const log = document.getElementById("log");
+function line(cls, text) {
+  const div = document.createElement("div");
+  div.className = cls; div.textContent = text; log.appendChild(div);
+}
+const ws = new WebSocket("ws://127.0.0.1:8000/ws/echo");
+ws.onopen = () => line("sys", "connected");
+ws.onmessage = (event) => line("server", "server: " + event.data);
+ws.onclose = (event) => line("sys", "closed, code " + event.code);
+function send() {
+  const input = document.getElementById("text");
+  if (!input.value) return;
+  ws.send(input.value); line("me", "me: " + input.value); input.value = "";
+}
+document.getElementById("send").onclick = send;
+document.getElementById("text").addEventListener("keydown", (e) => { if (e.key === "Enter") send(); });
+</script>
+</body>
+</html>

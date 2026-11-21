@@ -1,0 +1,8 @@
+info:
+  name: httpbin-headers
+  type: http
+  seq: 8
+
+http:
+  method: GET
+  url: https://httpbin.org/headers

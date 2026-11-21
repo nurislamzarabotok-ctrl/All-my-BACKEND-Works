@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Chat</title>
+<style>
+  body { font-family: Arial, sans-serif; margin: 2rem; max-width: 44rem; }
+  #log { background: #f2f2f2; padding: 1rem; height: 18rem; overflow-y: auto; font-family: monospace; }
+  .sys { color: #888; } .err { color: #c01c28; } b { color: #1a5fb4; }
+  fieldset { margin-bottom: 1rem; }
+</style>
+</head>
+<body>
+<h1>Chat</h1>
+<p>Open this page from <code>http://127.0.0.1:5500/chat.html</code> (run <code>python -m http.server 5500</code> in this folder). Open it in two tabs and log in as two users.</p>
+<fieldset id="login">
+  <input id="name" placeholder="name" value="Aida">
+  <input id="password" type="password" placeholder="password" value="kilc-chat-2026">
+  room <input id="room" size="3" value="1">
+  <button id="go">Log in and join</button>
+</fieldset>
+<div id="log"></div>
+<p><input id="text" size="50" placeholder="message" disabled> <button id="send" disabled>Send</button></p>
+<script>
+const API = "http://127.0.0.1:8000";
+const WS = "ws://127.0.0.1:8000";
+const log = document.getElementById("log");
+let ws = null;
+
+function line(html, cls) {
+  const div = document.createElement("div");
+  if (cls) div.className = cls;
+  div.innerHTML = html;
+  log.appendChild(div);
+  log.scrollTop = log.scrollHeight;
+}
+function esc(text) { const d = document.createElement("span"); d.textContent = text; return d.innerHTML; }
+function show(event) {
+  if (event.type === "message") line(`<b>${esc(event.author)}</b>: ${esc(event.text)}`);
+  else if (event.type === "join") line(`${esc(event.user)} joined, ${event.online} online`, "sys");
+  else if (event.type === "leave") line(`${esc(event.user)} left, ${event.online} online`, "sys");
+  else if (event.type === "error") line(esc(event.detail), "err");
+}
+
+document.getElementById("go").onclick = async () => {
+  const form = new URLSearchParams({
+    username: document.getElementById("name").value,
+    password: document.getElementById("password").value,
+  });
+  const answer = await fetch(API + "/auth/token", { method: "POST", body: form });
+  if (!answer.ok) { line("login failed: " + answer.status, "err"); return; }
+  const token = (await answer.json()).access_token;
+  const room = document.getElementById("room").value;
+  ws = new WebSocket(`${WS}/ws/rooms/${room}?token=${encodeURIComponent(token)}`);
+  ws.onmessage = (msg) => {
+    const event = JSON.parse(msg.data);
+    if (event.type === "history") {
+      line(`room ${event.room_id}: ${event.messages.length} earlier messages`, "sys");
+      event.messages.forEach(show);
+    } else show(event);
+  };
+  ws.onclose = (e) => line("closed, code " + e.code, "sys");
+  document.getElementById("login").disabled = true;
+  document.getElementById("text").disabled = false;
+  document.getElementById("send").disabled = false;
+};
+function send() {
+  const input = document.getElementById("text");
+  if (ws && input.value) { ws.send(JSON.stringify({ text: input.value })); input.value = ""; }
+}
+document.getElementById("send").onclick = send;
+document.getElementById("text").addEventListener("keydown", (e) => { if (e.key === "Enter") send(); });
+</script>
+</body>
+</html>

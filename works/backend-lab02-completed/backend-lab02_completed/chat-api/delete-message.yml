@@ -1,0 +1,8 @@
+info:
+  name: delete-message
+  type: http
+  seq: 6
+
+http:
+  method: DELETE
+  url: "{{baseUrl}}/messages/{{messageId}}"

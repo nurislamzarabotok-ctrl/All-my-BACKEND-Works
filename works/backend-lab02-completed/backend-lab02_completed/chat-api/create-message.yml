@@ -1,0 +1,21 @@
+info:
+  name: create-message
+  type: http
+  seq: 2
+
+http:
+  method: POST
+  url: "{{baseUrl}}/messages"
+  body:
+    type: json
+    data: |-
+      {
+        "author": "Danil",
+        "text": "first message"
+      }
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        bru.setEnvVar("messageId", res.body.id);

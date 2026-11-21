@@ -1,0 +1,8 @@
+info:
+  name: post-octocat
+  type: http
+  seq: 6
+
+http:
+  method: POST
+  url: "{{baseUrl}}/users/octocat"
