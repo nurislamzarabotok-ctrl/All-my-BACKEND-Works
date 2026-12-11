@@ -1,0 +1,64 @@
+from typing import Annotated
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+
+class UserIn(BaseModel):
+    name: Annotated[str, Field(min_length=2, max_length=32)]
+    password: Annotated[str, Field(min_length=8, max_length=128)]
+    display_name: str | None = None
+
+
+class UserOut(BaseModel):
+    id: int
+    name: str
+    display_name: str
+
+
+class Token(BaseModel):
+    access_token: str
+    token_type: str
+
+
+class LotIn(BaseModel):
+    title: Annotated[str, Field(min_length=1, max_length=100)]
+    start_price: Annotated[int, Field(gt=0)]
+
+    @field_validator("title")
+    @classmethod
+    def not_blank(cls, v: str) -> str:
+        if not v.strip():
+            raise ValueError("title cannot be only spaces")
+        return v.strip()
+
+
+class LotPatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    title: Annotated[str, Field(min_length=1, max_length=100)] | None = None
+    start_price: Annotated[int, Field(gt=0)] | None = None
+
+    @field_validator("title", "start_price")
+    @classmethod
+    def not_null(cls, v):
+        if v is None:
+            raise ValueError("may be left out, but not null")
+        return v
+
+
+class LotOut(BaseModel):
+    id: int
+    title: str
+    start_price: int
+    owner: str
+
+
+class BidIn(BaseModel):
+    amount: Annotated[int, Field(gt=0)]
+
+
+class BidOut(BaseModel):
+    id: int
+    lot_id: int
+    amount: int
+    author: str

@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Миграции по шагам</title>
+<style>
+:root {
+  --bg: #14161a; --panel: #1d2026; --line: #2c3038; --text: #e8e6e3; --muted: #9aa0a8;
+  --orange: #ff8a3d; --blue: #5aa9ff; --green: #5fd18b; --purple: #c38bff; --red: #ff5f6d;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: var(--bg); color: var(--text); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; padding: 20px 16px 40px; }
+.wrap { max-width: 1040px; margin: 0 auto; }
+h1 { font-size: 22px; margin-bottom: 2px; }
+h1 span { color: var(--orange); }
+.sub { color: var(--muted); font-size: 14px; margin-bottom: 14px; }
+.row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
+@media (max-width: 760px) { .row { grid-template-columns: 1fr; } }
+.box { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; min-width: 0; }
+.box h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin-bottom: 10px; font-weight: 600; }
+.step-no { color: var(--orange); font-weight: 700; }
+.caption b { color: var(--orange); font-weight: 600; }
+pre { font: 14px/1.55 ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; }
+pre.cmd { color: var(--green); }
+pre.cmd .c { color: var(--muted); }
+pre.cmd .err { color: var(--red); }
+.chain { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-height: 74px; }
+.mig { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; font: 13px/1.4 ui-monospace, Menlo, Consolas, monospace; position: relative; }
+.mig.base { color: var(--muted); border-style: dashed; }
+.mig.done { border-color: var(--green); }
+.mig.todo { border-color: var(--orange); border-style: dashed; }
+.mig small { display: block; color: var(--muted); font-family: system-ui, sans-serif; }
+.arrow { color: var(--muted); }
+.tag { position: absolute; top: -10px; right: 6px; font: 600 11px system-ui, sans-serif; padding: 0 6px; border-radius: 4px; }
+.tag.head { background: var(--orange); color: #1a1208; }
+.tag.cur { background: var(--green); color: #0d1a12; right: auto; left: 6px; }
+.db { display: flex; gap: 10px; flex-wrap: wrap; min-height: 60px; }
+.empty { color: var(--muted); font-style: italic; }
+table { border-collapse: collapse; font: 13px/1.4 ui-monospace, Menlo, Consolas, monospace; }
+caption { text-align: left; color: var(--blue); font-weight: 600; padding-bottom: 4px; }
+th, td { border: 1px solid var(--line); padding: 3px 8px; text-align: left; }
+th { color: var(--muted); font-weight: 600; }
+td.null { color: var(--red); }
+.new { background: rgba(255, 138, 61, .14); }
+.ver { color: var(--green); }
+.nav { display: flex; align-items: center; gap: 10px; margin-top: 14px; }
+button { font: inherit; font-weight: 600; background: var(--orange); color: #1a1208; border: 0; border-radius: 8px; padding: 9px 18px; cursor: pointer; }
+button.ghost { background: transparent; color: var(--text); border: 1px solid var(--line); }
+button:disabled { opacity: .35; cursor: default; }
+.dots { display: flex; gap: 5px; flex-wrap: wrap; margin-left: auto; }
+.dot { width: 10px; height: 10px; border-radius: 50%; background: var(--line); cursor: pointer; }
+.dot.on { background: var(--orange); }
+.hint { color: var(--muted); font-size: 13px; margin-top: 10px; }
+.fade-in { animation: fade .45s ease both; }
+@keyframes fade { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Миграции <span>Alembic</span>: по шагам</h1>
+  <p class="sub">Lab 23. Сверху цепочка файлов миграций в <code>migrations/versions/</code>. <b style="color:var(--orange)">head</b> это последняя миграция. <b style="color:var(--green)">current</b> это миграция, на которой сейчас база (номер в таблице <code>alembic_version</code>).</p>
+
+  <div class="box">
+    <h2>Миграции</h2>
+    <div class="chain" id="chain"></div>
+  </div>
+
+  <div class="row">
+    <div class="box">
+      <h2>Шаг <span class="step-no" id="no"></span></h2>
+      <p class="caption" id="cap"></p>
+    </div>
+    <div class="box">
+      <h2>Команда или действие</h2>
+      <pre class="cmd" id="cmd"></pre>
+    </div>
+  </div>
+
+  <div class="box" style="margin-top:12px">
+    <h2>База данных (файл .db)</h2>
+    <div class="db" id="db"></div>
+  </div>
+
+  <div class="nav">
+    <button class="ghost" id="prev">Назад</button>
+    <button id="next">Дальше</button>
+    <div class="dots" id="dots"></div>
+  </div>
+  <p class="hint">Стрелки ← и → на клавиатуре тоже работают.</p>
+</div>
+
+<script>
+const A = { id: "3e2f55e7", name: "create tables" };
+const B = { id: "3e58250a", name: "add display_name" };
+const USERS = [["1", "aru", "$argon2..."], ["2", "dias", "$argon2..."]];
+const OTHER = [{ name: "lots", cols: ["id", "title", "start_price", "owner_id"], rows: [] },
+               { name: "bids", cols: ["id", "lot_id", "user_id", "amount"], rows: [], note: "CHECK amount > 0" }];
+
+function users(extra, fill, rows = USERS) {
+  const cols = ["id", "name", "password_hash"].concat(extra ? [extra] : []);
+  return { name: "users", cols, newCol: extra, rows: rows.map(r => extra ? r.concat([fill === null ? null : r[1]]) : r) };
+}
+function ver(v) { return { name: "alembic_version", cols: ["version_num"], rows: [[v]], ver: true }; }
+
+const STEPS = [
+  { cap: "Папка с кодом из lab 22. Файла базы нет, строку <b>create_all</b> из <code>main.py</code> вы удалили. Таблицы теперь будут создавать только миграции.",
+    cmd: '<span class="c"># app/main.py</span>\n<span class="err">- Base.metadata.create_all(engine)</span>', chain: [], db: null },
+  { cap: "<b>alembic init</b> создаёт <code>alembic.ini</code> и папку <code>migrations/</code>. В <code>versions/</code> пока пусто: миграций нет. <code>env.py</code> вы заменяете на код из README, чтобы alembic брал адрес базы из <code>settings</code>.",
+    cmd: "alembic init migrations", chain: ["base"], db: null },
+  { cap: "<b>--autogenerate</b> сравнивает <code>app/models.py</code> с базой и пишет разницу в новый файл. Базы нет, значит разница это все таблицы. Появился файл миграции, но <b>база ещё не изменилась</b>: миграция пока только файл.",
+    cmd: 'alembic revision --autogenerate -m "create tables"', chain: ["base", ["A", "todo"]], head: "A", db: [] },
+  { cap: "<b>upgrade head</b> выполняет все миграции, которых в базе ещё не было. Появились таблицы и служебная таблица <code>alembic_version</code> с номером последней выполненной миграции.",
+    cmd: "alembic upgrade head\n<span class=\"c\">Running upgrade  -> 3e2f55e7, create tables</span>", chain: ["base", ["A", "done"]], head: "A", cur: "A",
+    db: [users(null, null, []), ...OTHER, ver(A.id)] },
+  { cap: "Вы запускаете приложение и регистрируете 2 пользователей в Swagger UI. Это живые данные: в части B их терять нельзя.",
+    cmd: "fastapi dev app/main.py\n<span class=\"c\">POST /users  aru\nPOST /users  dias</span>", chain: ["base", ["A", "done"]], head: "A", cur: "A",
+    db: [users(), ...OTHER, ver(A.id)] },
+  { cap: "В модель <code>User</code> добавлено поле <b>display_name</b>. В базе ничего не поменялось: модели это код, а база меняется только миграциями.",
+    cmd: '<span class="c"># app/models.py, class User</span>\n+ display_name: Mapped[str]', chain: ["base", ["A", "done"]], head: "A", cur: "A",
+    db: [users(), ...OTHER, ver(A.id)] },
+  { cap: "Вторая миграция. В её файле <code>down_revision</code> указывает на первую, так получается цепочка. <b>head</b> теперь вторая миграция, а база (<b>current</b>) всё ещё на первой.",
+    cmd: 'alembic revision --autogenerate -m "add display_name"', chain: ["base", ["A", "done"], ["B", "todo"]], head: "B", cur: "A",
+    db: [users(), ...OTHER, ver(A.id)] },
+  { cap: "Черновик от autogenerate добавляет столбец сразу как NOT NULL. Но у aru и dias значения нет, оно было бы NULL. База отказывается, <b>ничего не меняется</b>: current остаётся на первой миграции.",
+    cmd: "alembic upgrade head\n<span class=\"err\">Cannot add a NOT NULL column with default value NULL</span>", chain: ["base", ["A", "done"], ["B", "todo"]], head: "B", cur: "A",
+    db: [users(), ...OTHER, ver(A.id)] },
+  { cap: "Вы переписали <code>upgrade()</code> на три шага. Шаг 1: столбец добавлен, но пустые значения пока разрешены. У старых пользователей там <b>NULL</b>.",
+    cmd: 'batch_op.add_column(sa.Column("display_name", sa.String(), nullable=True))', chain: ["base", ["A", "done"], ["B", "todo"]], head: "B", cur: "A",
+    db: [users("display_name", null), ...OTHER, ver(A.id)] },
+  { cap: "Шаг 2: <b>UPDATE</b> копирует <code>name</code> в <code>display_name</code> у каждой строки. Это миграция данных: меняется не только схема, но и содержимое.",
+    cmd: 'op.execute("UPDATE users SET display_name = name")', chain: ["base", ["A", "done"], ["B", "todo"]], head: "B", cur: "A",
+    db: [users("display_name", "name"), ...OTHER, ver(A.id)] },
+  { cap: "Шаг 3: пустых значений не осталось, столбцу ставится <b>NOT NULL</b>. Миграция закончена, в <code>alembic_version</code> записан номер второй. current и head совпали.",
+    cmd: 'batch_op.alter_column("display_name", nullable=False)\n<span class="c">Running upgrade 3e2f55e7 -> 3e58250a, add display_name</span>', chain: ["base", ["A", "done"], ["B", "done"]], head: "B", cur: "B",
+    db: [users("display_name", "name"), ...OTHER, ver(B.id)] },
+  { cap: "<b>downgrade -1</b> выполняет <code>downgrade()</code> последней миграции: столбец удалён, номер вернулся к первой. Пользователи остались. Так откатывают неудачную версию.",
+    cmd: "alembic downgrade -1\n<span class=\"c\">Running downgrade 3e58250a -> 3e2f55e7, add display_name</span>", chain: ["base", ["A", "done"], ["B", "todo"]], head: "B", cur: "A",
+    db: [users(), ...OTHER, ver(A.id)] },
+  { cap: "И снова вперёд. Все три шага выполняются ещё раз, данные на месте. Файлы миграций лежат в git: у партнёра после <code>git pull</code> и <code>alembic upgrade head</code> база станет такой же.",
+    cmd: "alembic upgrade head\nalembic current\n<span class=\"c\">3e58250a (head)</span>", chain: ["base", ["A", "done"], ["B", "done"]], head: "B", cur: "B",
+    db: [users("display_name", "name"), ...OTHER, ver(B.id)] },
+];
+
+let i = 0;
+const $ = id => document.getElementById(id);
+
+function chain(s) {
+  const out = [];
+  s.chain.forEach((m, k) => {
+    if (k) out.push('<span class="arrow">→</span>');
+    if (m === "base") { out.push('<div class="mig base">base<small>пустая база</small></div>'); return; }
+    const [key, state] = m, info = key === "A" ? A : B;
+    const tags = (s.head === key ? '<span class="tag head">head</span>' : "") + (s.cur === key ? '<span class="tag cur">current</span>' : "");
+    out.push(`<div class="mig ${state}">${tags}${info.id}<small>${info.name}</small></div>`);
+  });
+  if (!s.chain.length) out.push('<span class="empty">папки migrations/ ещё нет</span>');
+  return out.join("");
+}
+
+function table(t, s) {
+  const head = t.cols.map(c => `<th class="${c === t.newCol ? "new" : ""}">${c}</th>`).join("");
+  const rows = t.rows.map(r => "<tr>" + r.map((v, k) => {
+    const cls = [v === null ? "null" : "", t.cols[k] === t.newCol ? "new" : "", t.ver ? "ver" : ""].join(" ");
+    return `<td class="${cls}">${v === null ? "NULL" : v}</td>`;
+  }).join("") + "</tr>").join("");
+  const empty = t.rows.length ? "" : `<tr><td colspan="${t.cols.length}" class="empty">${t.note || "нет строк"}</td></tr>`;
+  return `<table><caption>${t.name}</caption><tr>${head}</tr>${rows}${empty}</table>`;
+}
+
+function draw() {
+  const s = STEPS[i];
+  $("no").textContent = `${i + 1} из ${STEPS.length}`;
+  $("cap").innerHTML = s.cap;
+  $("cmd").innerHTML = s.cmd;
+  $("chain").innerHTML = chain(s);
+  $("db").innerHTML = s.db === null ? '<span class="empty">файла .db нет</span>'
+    : s.db.length ? s.db.map(t => table(t, s)).join("") : '<span class="empty">файл .db пустой, таблиц нет</span>';
+  for (const id of ["chain", "db", "cap"]) { const e = $(id); e.classList.remove("fade-in"); void e.offsetWidth; e.classList.add("fade-in"); }
+  $("prev").disabled = i === 0;
+  $("next").disabled = i === STEPS.length - 1;
+  [...$("dots").children].forEach((d, k) => d.classList.toggle("on", k === i));
+}
+
+STEPS.forEach((_, k) => { const d = document.createElement("span"); d.className = "dot"; d.onclick = () => { i = k; draw(); }; $("dots").appendChild(d); });
+$("prev").onclick = () => { if (i > 0) { i--; draw(); } };
+$("next").onclick = () => { if (i < STEPS.length - 1) { i++; draw(); } };
+document.addEventListener("keydown", e => {
+  if (e.key === "ArrowRight") $("next").click();
+  if (e.key === "ArrowLeft") $("prev").click();
+});
+draw();
+</script>
+</body>
+</html>

@@ -1,0 +1,20 @@
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    app_name: str = "Live auction API"
+    database_url: str = "sqlite:///auction.db"
+    secret_key: str
+    access_token_minutes: int = 15
+    refresh_token_days: int = 7
+    max_page_size: int = 50
+    upload_dir: str = "uploads"
+    avatar_max_bytes: int = 1_000_000
+    login_attempts: int = 5
+    actions_per_minute: int = 30
+    log_level: str = "INFO"
+
+
+settings = Settings()
