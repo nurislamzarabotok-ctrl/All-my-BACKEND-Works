@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Live auction</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 640px; margin: 0 auto; padding: 16px; background: #f6f6f4; color: #222; }
+  header { display: flex; align-items: center; gap: 12px; }
+  header h1 { flex: 1; font-size: 1.4rem; margin: 0; }
+  section { background: #fff; border-radius: 10px; padding: 12px 16px; margin-top: 16px; }
+  h2 { font-size: 1.1rem; margin: 4px 0 10px; }
+  form { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  input { flex: 1 1 140px; padding: 8px; font-size: 1rem; border: 1px solid #bbb; border-radius: 6px; }
+  button { padding: 8px 14px; font-size: 1rem; border: 0; border-radius: 6px; background: #e8590c; color: #fff; cursor: pointer; }
+  button.plain { background: #ddd; color: #222; }
+  ul { list-style: none; padding: 0; margin: 0; }
+  li { padding: 6px 0; border-bottom: 1px solid #eee; }
+  #items button { background: none; color: #222; padding: 4px 0; text-align: left; width: 100%; }
+  #message { min-height: 1.2em; color: #b02a00; }
+  #online { color: #666; font-size: 0.9rem; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Live auction</h1>
+  <span id="who"></span>
+  <button id="logout" class="plain" hidden>Log out</button>
+</header>
+<p id="message" role="status"></p>
+
+<section id="login-box">
+  <h2>Log in</h2>
+  <form id="login-form">
+    <input name="username" placeholder="Name" required autocomplete="username">
+    <input name="password" type="password" placeholder="Password" required autocomplete="current-password">
+    <button>Log in</button>
+    <button type="button" id="signup" class="plain">Sign up</button>
+  </form>
+</section>
+
+<section id="items-box" hidden>
+  <h2>Lots</h2>
+  <ul id="items"></ul>
+  <form id="new-item">
+    <input name="title" placeholder="Title" required>
+    <input name="start_price" type="number" min="1" placeholder="Start price" required>
+    <button>Add lot</button>
+  </form>
+</section>
+
+<section id="item-box" hidden>
+  <h2 id="item-title"></h2>
+  <p id="item-info"></p>
+  <p id="online"></p>
+  <ul id="actions"></ul>
+  <form id="new-action">
+    <input name="amount" type="number" min="1" placeholder="Your bid" required>
+    <button>Bid</button>
+  </form>
+</section>
+
+<script>
+// Where the API is. The page the API serves itself (/web/) uses the same address.
+// The page from VS Code Live Server (port 5500) calls your local server on port 8000.
+const API = location.port === "5500" ? "http://127.0.0.1:8000/api/v1" : "/api/v1";
+const ITEMS = "lots";       // your words from service.py
+const ACTIONS = "bids";
+
+let token = sessionStorage.getItem("token");    // gone when the tab is closed
+let socket = null;
+let openId = null;
+
+const $ = (id) => document.getElementById(id);
+
+function say(text) {
+  $("message").textContent = text;
+}
+
+// Part B
+async function call(path, { method = "GET", json, form } = {}) {
+  const headers = {};
+  if (token) headers["Authorization"] = `Bearer ${token}`;
+  let body;
+  if (json !== undefined) {
+    headers["Content-Type"] = "application/json";
+    body = JSON.stringify(json);
+  }
+  if (form !== undefined) body = new URLSearchParams(form);
+  const r = await fetch(API + path, { method, headers, body });
+  const data = r.status === 204 ? null : await r.json().catch(() => null);
+  if (r.status === 401 && token) {
+    logOut();
+    throw new Error("Your session ended: log in again.");
+  }
+  if (!r.ok) {
+    const detail = data && data.detail;
+    throw new Error(Array.isArray(detail) ? `${r.status}: ${detail[0].msg}` : `${r.status}: ${detail || "error"}`);
+  }
+  return data;
+}
+
+async function logIn(name, password) {
+  const data = await call("/auth/token", { method: "POST", form: { username: name, password } });
+  token = data.access_token;
+  sessionStorage.setItem("token", token);
+  sessionStorage.setItem("name", name);
+  await showMain();
+}
+
+function logOut() {
+  token = null;
+  openId = null;
+  sessionStorage.clear();
+  if (socket) {
+    socket.close();
+    socket = null;
+  }
+  $("login-box").hidden = false;
+  $("items-box").hidden = true;
+  $("item-box").hidden = true;
+  $("logout").hidden = true;
+  $("who").textContent = "";
+}
+
+async function showMain() {
+  $("login-box").hidden = true;
+  $("items-box").hidden = false;
+  $("logout").hidden = false;
+  $("who").textContent = sessionStorage.getItem("name");
+  await loadItems();
+}
+
+// Part C
+async function loadItems() {
+  const items = await call(`/${ITEMS}?limit=50`);
+  const list = $("items");
+  list.replaceChildren();
+  for (const item of items) {
+    const li = document.createElement("li");
+    const button = document.createElement("button");
+    button.textContent = `${item.title}, from ${item.start_price} (${item.owner})`;
+    button.onclick = () => openItem(item).catch((e) => say(e.message));
+    li.append(button);
+    list.append(li);
+  }
+}
+
+// Part D
+function addAction(action) {
+  const li = document.createElement("li");
+  li.textContent = `${action.author}: ${action.amount}`;
+  $("actions").append(li);
+}
+
+async function openItem(item) {
+  openId = item.id;
+  say("");
+  $("item-box").hidden = false;
+  $("item-title").textContent = item.title;
+  $("item-info").textContent = `Start price ${item.start_price}, by ${item.owner}`;
+  $("online").textContent = "";
+  const actions = await call(`/${ITEMS}/${item.id}/${ACTIONS}`);
+  $("actions").replaceChildren();
+  actions.forEach(addAction);
+  watch(item.id);
+}
+
+function watch(id) {
+  if (socket) {
+    socket.onclose = null;
+    socket.close();
+  }
+  const http = API.startsWith("http") ? API : location.origin + API;
+  const url = http.replace(/^http/, "ws") + `/ws/${ITEMS}/${id}?token=${encodeURIComponent(token)}`;
+  socket = new WebSocket(url);
+  socket.onmessage = (e) => {
+    const event = JSON.parse(e.data);
+    if (event.type === "bid" && event.lot_id === openId) addAction(event);
+    if (event.type === "join" || event.type === "leave") $("online").textContent = `Watching now: ${event.online}`;
+    if (event.type === "error") say(event.detail);
+  };
+  socket.onclose = (e) => {
+    if (e.code === 1008) say("The server closed the live connection: log in again.");
+  };
+}
+
+$("login-form").onsubmit = (e) => {
+  e.preventDefault();
+  const f = e.target;
+  say("");
+  logIn(f.elements.username.value, f.elements.password.value).catch((err) => say(err.message));
+};
+
+$("signup").onclick = async () => {
+  const f = $("login-form");
+  say("");
+  try {
+    await call("/users", { method: "POST", json: { name: f.elements.username.value, password: f.elements.password.value } });
+    await logIn(f.elements.username.value, f.elements.password.value);
+  } catch (err) {
+    say(err.message);
+  }
+};
+
+$("logout").onclick = logOut;
+
+$("new-item").onsubmit = async (e) => {
+  e.preventDefault();
+  const f = e.target;
+  say("");
+  try {
+    await call(`/${ITEMS}`, {
+      method: "POST",
+      json: { title: f.elements.title.value, start_price: Number(f.elements.start_price.value) },
+    });
+    f.reset();
+    await loadItems();
+  } catch (err) {
+    say(err.message);
+  }
+};
+
+$("new-action").onsubmit = (e) => {
+  e.preventDefault();
+  const f = e.target;
+  say("");
+  if (!socket || socket.readyState !== WebSocket.OPEN) return say("Not connected yet, try again in a second.");
+  socket.send(JSON.stringify({ amount: Number(f.elements.amount.value) }));
+  f.reset();
+};
+
+if (token) showMain().catch((e) => say(e.message));
+</script>
+</body>
+</html>
